@@ -892,7 +892,7 @@ func (s *Session) onEvent(messageType websocket.MessageType, message []byte, isO
 		// Either way, READY events must fire, even with errors.
 		s.handleEvent(e.Type, e.Struct)
 	} else {
-		s.log(LogWarning, "unknown event: Op: %d, Seq: %d, Type: %s", e.Operation, e.Sequence, e.Type)
+		s.log(LogDebug, "unknown event: Op: %d, Seq: %d, Type: %s", e.Operation, e.Sequence, e.Type)
 	}
 
 	// For legacy reasons, we send the raw event also, this could be useful for handling unknown events.
