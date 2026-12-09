@@ -872,7 +872,9 @@ func (s *Session) onEvent(messageType websocket.MessageType, message []byte, isO
 	}
 
 	// Store the message sequence
-	atomic.StoreInt64(s.sequence, e.Sequence)
+	if prev := atomic.SwapInt64(s.sequence, e.Sequence); prev != 0 && e.Type != "READY" && e.Sequence != prev+1 {
+		s.log(LogWarning, "gateway sequence gap: expected %d, got %d, type %s", prev+1, e.Sequence, e.Type)
+	}
 
 	// Map event to registered event handlers and pass it along to any registered handlers.
 	if eh, ok := registeredInterfaceProviders[e.Type]; ok {
@@ -892,7 +894,7 @@ func (s *Session) onEvent(messageType websocket.MessageType, message []byte, isO
 		// Either way, READY events must fire, even with errors.
 		s.handleEvent(e.Type, e.Struct)
 	} else {
-		s.log(LogWarning, "unknown event: Op: %d, Seq: %d, Type: %s", e.Operation, e.Sequence, e.Type)
+		s.log(LogDebug, "unknown event: Op: %d, Seq: %d, Type: %s", e.Operation, e.Sequence, e.Type)
 	}
 
 	// For legacy reasons, we send the raw event also, this could be useful for handling unknown events.
