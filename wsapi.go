@@ -872,7 +872,9 @@ func (s *Session) onEvent(messageType websocket.MessageType, message []byte, isO
 	}
 
 	// Store the message sequence
-	atomic.StoreInt64(s.sequence, e.Sequence)
+	if prev := atomic.SwapInt64(s.sequence, e.Sequence); prev != 0 && e.Type != "READY" && e.Sequence != prev+1 {
+		s.log(LogWarning, "gateway sequence gap: expected %d, got %d, type %s", prev+1, e.Sequence, e.Type)
+	}
 
 	// Map event to registered event handlers and pass it along to any registered handlers.
 	if eh, ok := registeredInterfaceProviders[e.Type]; ok {
