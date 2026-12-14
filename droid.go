@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	utls "github.com/refraction-networking/utls"
 )
 
 const (
@@ -40,11 +41,33 @@ const mainPageRetryInterval = 10 * time.Minute
 var mainPageLoadLock sync.Mutex
 var droidPropsLock sync.RWMutex
 
-const (
-	DroidBrowserMajorVersion = "156"
+// The browser version follows the uTLS Chrome fingerprint linked into the binary
+// (the same HelloChrome_Auto that req's ImpersonateChrome uses), so the user agent
+// always matches the TLS ClientHello.
+var (
+	DroidBrowserMajorVersion = utls.HelloChrome_Auto.Version
 	DroidBrowserVersion      = DroidBrowserMajorVersion + ".0.0.0"
 	DroidBrowserUserAgent    = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/" + DroidBrowserVersion + " Safari/537.36"
 )
+
+// chromeSecChUa builds the Sec-Ch-Ua header the way Chromium does: the GREASE brand,
+// its version and the brand order are all derived from the major version.
+func chromeSecChUa(majorVersion string) string {
+	seed, err := strconv.Atoi(majorVersion)
+	if err != nil || seed < 0 {
+		seed = 0
+	}
+	greaseyChars := []string{" ", "(", ":", "-", ".", "/", ")", ";", "=", "?", "_"}
+	greasedVersions := []string{"8", "99", "24"}
+	orders := [6][3]int{{0, 1, 2}, {0, 2, 1}, {1, 0, 2}, {1, 2, 0}, {2, 0, 1}, {2, 1, 0}}
+	order := orders[seed%len(orders)]
+	var brands [3]string
+	brands[order[0]] = fmt.Sprintf(`"Not%sA%sBrand";v="%s"`,
+		greaseyChars[seed%len(greaseyChars)], greaseyChars[(seed+1)%len(greaseyChars)], greasedVersions[seed%len(greasedVersions)])
+	brands[order[1]] = fmt.Sprintf(`"Chromium";v="%s"`, majorVersion)
+	brands[order[2]] = fmt.Sprintf(`"Google Chrome";v="%s"`, majorVersion)
+	return strings.Join(brands[:], ", ")
+}
 
 // BaseProperties contains the data common to both the X-Super-Properties header value
 // and the properties sent during IDENTIFY.
@@ -323,7 +346,7 @@ var (
 		ClientAppState:    "focused",
 	}
 	DroidBaseHeaders = map[string]string{
-		"Sec-Ch-Ua":          fmt.Sprintf(`"Not:A-Brand";v="8", "Chromium";v="%[1]s", "Google Chrome";v="%[1]s"`, DroidBrowserMajorVersion),
+		"Sec-Ch-Ua":          chromeSecChUa(DroidBrowserMajorVersion),
 		"Sec-Ch-Ua-Mobile":   "?0",
 		"Sec-Ch-Ua-Platform": `"` + droidOS + `"`,
 
