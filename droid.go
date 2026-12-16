@@ -11,8 +11,10 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/google/uuid"
+	utls "github.com/refraction-networking/utls"
 )
 
 const (
@@ -24,58 +26,80 @@ const (
 	droidReleaseChannel  = "stable"
 	droidStatus          = "invisible"
 	droidSystemLocale    = "en-US"
+	droidClientAppState  = "focused"
 )
 
 var (
-	droidCapabilities      = 1734653
-	droidClientBuildNumber = 497254
+	droidCapabilities      = 1767421
+	droidClientBuildNumber = 667580
 	droidGatewayURL        = ""
 	mainPageLoaded         = false
+	mainPageLastFailure    time.Time
 )
 
-var mainPageLoadLock sync.Mutex
+const mainPageRetryInterval = 10 * time.Minute
 
-const (
-	DroidBrowserMajorVersion = "144"
+var mainPageLoadLock sync.Mutex
+var droidPropsLock sync.RWMutex
+
+var (
+	DroidBrowserMajorVersion = utls.HelloChrome_Auto.Version
 	DroidBrowserVersion      = DroidBrowserMajorVersion + ".0.0.0"
 	DroidBrowserUserAgent    = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/" + DroidBrowserVersion + " Safari/537.36"
 )
 
+func chromeSecChUa(majorVersion string) string {
+	seed, err := strconv.Atoi(majorVersion)
+	if err != nil || seed < 0 {
+		seed = 0
+	}
+	greaseyChars := []string{" ", "(", ":", "-", ".", "/", ")", ";", "=", "?", "_"}
+	greasedVersions := []string{"8", "99", "24"}
+	orders := [6][3]int{{0, 1, 2}, {0, 2, 1}, {1, 0, 2}, {1, 2, 0}, {2, 0, 1}, {2, 1, 0}}
+	order := orders[seed%len(orders)]
+	var brands [3]string
+	brands[order[0]] = fmt.Sprintf(`"Not%sA%sBrand";v="%s"`,
+		greaseyChars[seed%len(greaseyChars)], greaseyChars[(seed+1)%len(greaseyChars)], greasedVersions[seed%len(greasedVersions)])
+	brands[order[1]] = fmt.Sprintf(`"Chromium";v="%s"`, majorVersion)
+	brands[order[2]] = fmt.Sprintf(`"Google Chrome";v="%s"`, majorVersion)
+	return strings.Join(brands[:], ", ")
+}
+
 // BaseProperties contains the data common to both the X-Super-Properties header value
 // and the properties sent during IDENTIFY.
 type BaseProperties struct {
-	OS                     string          `json:"os"`
-	Browser                string          `json:"browser"`
-	Device                 string          `json:"device"`
-	SystemLocale           string          `json:"system_locale"`
-	HasClientMods          bool            `json:"has_client_mods"`
-	BrowserUserAgent       string          `json:"browser_user_agent"`
-	BrowserVersion         string          `json:"browser_version"`
-	OSVersion              string          `json:"os_version"`
-	Referrer               string          `json:"referrer"`
-	ReferringDomain        string          `json:"referring_domain"`
-	ReferrerCurrent        string          `json:"referrer_current"`
-	ReferringDomainCurrent string          `json:"referring_domain_current"`
-	ReleaseChannel         string          `json:"release_channel"`
-	ClientBuildNumber      int             `json:"client_build_number"`
-	ClientEventSource      *string         `json:"client_event_source"`
-	ClientLaunchID         uuid.UUID       `json:"client_launch_id"`
-	LaunchSignature        LaunchSignature `json:"launch_signature"`
-	// ClientAppState is either "unfocused" or "focused".
-	ClientAppState string `json:"client_app_state"`
+	OS                     string    `json:"os"`
+	Browser                string    `json:"browser"`
+	Device                 string    `json:"device"`
+	DeviceModelName        string    `json:"device_model_name"`
+	SystemLocale           string    `json:"system_locale"`
+	HasClientMods          bool      `json:"has_client_mods"`
+	BrowserUserAgent       string    `json:"browser_user_agent"`
+	BrowserVersion         string    `json:"browser_version"`
+	OSVersion              string    `json:"os_version"`
+	Referrer               string    `json:"referrer"`
+	ReferringDomain        string    `json:"referring_domain"`
+	ReferrerCurrent        string    `json:"referrer_current"`
+	ReferringDomainCurrent string    `json:"referring_domain_current"`
+	ReleaseChannel         string    `json:"release_channel"`
+	ClientBuildNumber      int       `json:"client_build_number"`
+	ClientEventSource      *string   `json:"client_event_source"`
+	ClientLaunchID         uuid.UUID `json:"client_launch_id"`
 }
 
 // SuperProperties is sent as the X-Super-Properties header.
 type SuperProperties struct {
 	BaseProperties
+	LaunchSignature LaunchSignature `json:"launch_signature"`
+	// ClientAppState is either "unfocused" or "focused".
+	ClientAppState           string    `json:"client_app_state"`
 	ClientHeartbeatSessionID uuid.UUID `json:"client_heartbeat_session_id"`
 }
 
 // UserIdentifyProperties is sent when IDENTIFYing to the gateway.
 type UserIdentifyProperties struct {
 	BaseProperties
-	IsFastConnect         bool   `json:"is_fast_connect"`
-	GatewayConnectReasons string `json:"gateway_connect_reasons"`
+	IsFastConnect bool `json:"is_fast_connect"`
 }
 
 type ClientState struct {
@@ -106,20 +130,32 @@ func basedOn(base map[string]string, additional map[string]string) map[string]st
 	return additional
 }
 
+func DroidClientBuildNumber() int {
+	droidPropsLock.RLock()
+	defer droidPropsLock.RUnlock()
+	return droidClientBuildNumber
+}
+
 func (s *Session) UpdateVersion(version, capabilities int) {
+	droidPropsLock.Lock()
 	droidClientBuildNumber = version
 	droidCapabilities = capabilities
 	droidBaseProperties.ClientBuildNumber = version
+	droidPropsLock.Unlock()
 	s.UpdateUserHeaders()
 }
 
 func (s *Session) UpdateUserHeaders() {
+	droidPropsLock.RLock()
 	baseProps := *droidBaseProperties
-	baseProps.LaunchSignature = s.launchSignature
+	s.Identify.Capabilities = droidCapabilities
+	droidPropsLock.RUnlock()
 	baseProps.ClientLaunchID = s.launchID
 
 	superProps := SuperProperties{
 		BaseProperties:           baseProps,
+		LaunchSignature:          s.launchSignature,
+		ClientAppState:           droidClientAppState,
 		ClientHeartbeatSessionID: s.HeartbeatSession.ID,
 	}
 
@@ -144,12 +180,10 @@ func (s *Session) UpdateUserHeaders() {
 		superPropsHeader: encodedSuperProps,
 	})
 
-	identifyProps := UserIdentifyProperties{
-		BaseProperties:        baseProps,
-		IsFastConnect:         false,
-		GatewayConnectReasons: "AppSkeleton",
+	s.Identify.Properties = UserIdentifyProperties{
+		BaseProperties: baseProps,
+		IsFastConnect:  true,
 	}
-	s.Identify.Properties = identifyProps
 }
 
 func (s *Session) SetGatewayURL(url string) {
@@ -165,10 +199,26 @@ var buildNumberRegex = regexp.MustCompile(`(?:buildNumber|build_number):\s?['"]?
 func (s *Session) LoadMainPage(ctx context.Context) error {
 	mainPageLoadLock.Lock()
 	defer mainPageLoadLock.Unlock()
-	if mainPageLoaded && droidGatewayURL != "" {
-		s.SetGatewayURL(droidGatewayURL)
+	if mainPageLoaded || time.Since(mainPageLastFailure) < mainPageRetryInterval {
+		if droidGatewayURL != "" {
+			s.SetGatewayURL(droidGatewayURL)
+		}
+		if props, ok := s.Identify.Properties.(UserIdentifyProperties); ok && props.ClientBuildNumber != DroidClientBuildNumber() {
+			s.UpdateUserHeaders()
+		}
 		return nil
 	}
+	if err := s.loadMainPage(ctx); err != nil {
+		if ctx.Err() == nil {
+			mainPageLastFailure = time.Now()
+		}
+		return err
+	}
+	mainPageLoaded = true
+	return nil
+}
+
+func (s *Session) loadMainPage(ctx context.Context) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://discord.com/channels/@me", nil)
 	if err != nil {
 		return fmt.Errorf("failed to prepare request: %w", err)
@@ -218,7 +268,7 @@ func (s *Session) LoadMainPage(ctx context.Context) error {
 		return fmt.Errorf("failed to prepare JS request: %w", err)
 	}
 	for name, value := range DroidBaseHeaders {
-		req.Header.Add(name, value)
+		jsReq.Header.Add(name, value)
 	}
 	jsReq.Header.Set("Sec-Fetch-Dest", "script")
 	jsReq.Header.Set("Sec-Fetch-Mode", "no-cors")
@@ -243,8 +293,11 @@ func (s *Session) LoadMainPage(ctx context.Context) error {
 	}
 	s.log(LogInformational, "Found build number %d from JS file %s", buildNumberInt, string(mainJSMatch[1]))
 	// TODO parse capabilities too?
-	s.UpdateVersion(buildNumberInt, droidCapabilities)
-	mainPageLoaded = true
+	droidPropsLock.Lock()
+	droidClientBuildNumber = buildNumberInt
+	droidBaseProperties.ClientBuildNumber = buildNumberInt
+	droidPropsLock.Unlock()
+	s.UpdateUserHeaders()
 
 	return nil
 }
@@ -261,10 +314,9 @@ var (
 		ClientBuildNumber: droidClientBuildNumber,
 		ReleaseChannel:    droidReleaseChannel,
 		SystemLocale:      droidSystemLocale,
-		ClientAppState:    "focused",
 	}
 	DroidBaseHeaders = map[string]string{
-		"Sec-Ch-Ua":          fmt.Sprintf(`" Not A;Brand";v="99", "Chromium";v="%[1]s", "Google Chrome";v="%[1]s"`, DroidBrowserMajorVersion),
+		"Sec-Ch-Ua":          chromeSecChUa(DroidBrowserMajorVersion),
 		"Sec-Ch-Ua-Mobile":   "?0",
 		"Sec-Ch-Ua-Platform": `"` + droidOS + `"`,
 
