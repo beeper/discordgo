@@ -448,6 +448,14 @@ type MessageEmbedVideo struct {
 	Height   int    `json:"height,omitempty"`
 }
 
+// MessageEmbedAudio is a part of a MessageEmbed struct.
+type MessageEmbedAudio struct {
+	URL         string `json:"url,omitempty"`
+	ProxyURL    string `json:"proxy_url,omitempty"`
+	ContentType string `json:"content_type,omitempty"`
+	Description string `json:"description,omitempty"`
+}
+
 // MessageEmbedProvider is a part of a MessageEmbed struct.
 type MessageEmbedProvider struct {
 	URL  string `json:"url,omitempty"`
@@ -481,6 +489,7 @@ type MessageEmbed struct {
 	Image       *MessageEmbedImage     `json:"image,omitempty"`
 	Thumbnail   *MessageEmbedThumbnail `json:"thumbnail,omitempty"`
 	Video       *MessageEmbedVideo     `json:"video,omitempty"`
+	Audio       *MessageEmbedAudio     `json:"audio,omitempty"`
 	Provider    *MessageEmbedProvider  `json:"provider,omitempty"`
 	Author      *MessageEmbedAuthor    `json:"author,omitempty"`
 	Fields      []*MessageEmbedField   `json:"fields,omitempty"`
@@ -495,6 +504,7 @@ const (
 	EmbedTypeRich    EmbedType = "rich"
 	EmbedTypeImage   EmbedType = "image"
 	EmbedTypeVideo   EmbedType = "video"
+	EmbedTypeAudio   EmbedType = "audio"
 	EmbedTypeGifv    EmbedType = "gifv"
 	EmbedTypeArticle EmbedType = "article"
 	EmbedTypeLink    EmbedType = "link"

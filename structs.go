@@ -393,6 +393,7 @@ const (
 	// ChannelFlagRequireTag indicates whether a tag is required to be specified when creating a thread.
 	// NOTE: forum channels only.
 	ChannelFlagRequireTag ChannelFlags = 1 << 4
+	ChannelFlagObfuscated ChannelFlags = 1 << 17
 )
 
 // ForumSortOrderType represents sort order of a forum channel.
