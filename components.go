@@ -32,6 +32,10 @@ const (
 	RadioGroupComponent            ComponentType = 21
 	CheckboxGroupComponent         ComponentType = 22
 	CheckboxComponent              ComponentType = 23
+	CollapsibleComponent           ComponentType = 24
+	OverflowMenuComponent          ComponentType = 25
+	MenuActionItemComponent        ComponentType = 26
+	ColorPickerComponent           ComponentType = 28
 )
 
 // MessageComponent is a base interface for all message components.
@@ -86,6 +90,12 @@ func (umc *unmarshalableMessageComponent) UnmarshalJSON(src []byte) error {
 		umc.MessageComponent = &FileUpload{}
 	case CheckpointCardComponent:
 		umc.MessageComponent = &CheckpointCard{}
+	case CollapsibleComponent:
+		umc.MessageComponent = &Collapsible{}
+	case OverflowMenuComponent:
+		umc.MessageComponent = &OverflowMenu{}
+	case MenuActionItemComponent:
+		umc.MessageComponent = &MenuActionItem{}
 	default:
 		umc.MessageComponent = &UnknownComponent{}
 	}
@@ -424,6 +434,16 @@ func (t TextDisplay) MarshalJSON() ([]byte, error) {
 	})
 }
 
+type ThumbnailSize int
+
+const (
+	ThumbnailSizeLargeResponsive  ThumbnailSize = 0
+	ThumbnailSizeLarge            ThumbnailSize = 1
+	ThumbnailSizeMediumResponsive ThumbnailSize = 2
+	ThumbnailSizeMedium           ThumbnailSize = 3
+	ThumbnailSizeSmall            ThumbnailSize = 4
+)
+
 // Thumbnail component can be used as an accessory for a section component.
 type Thumbnail struct {
 	// Unique identifier for the component; auto populated through increment if not provided.
@@ -431,6 +451,7 @@ type Thumbnail struct {
 	Media       UnfurledMediaItem `json:"media"`
 	Description *string           `json:"description,omitempty"`
 	Spoiler     bool              `json:"spoiler,omitempty"`
+	Size        ThumbnailSize     `json:"size,omitempty"`
 }
 
 // Type is a method to get the type of a component.
@@ -719,6 +740,143 @@ func (c CheckpointCard) MarshalJSON() ([]byte, error) {
 	}{
 		checkpointCard: checkpointCard(c),
 		Type:           c.Type(),
+	})
+}
+
+type Collapsible struct {
+	ID    int               `json:"id,omitempty"`
+	Items []CollapsibleItem `json:"items"`
+}
+
+func (Collapsible) Type() ComponentType {
+	return CollapsibleComponent
+}
+
+func (c Collapsible) MarshalJSON() ([]byte, error) {
+	type collapsible Collapsible
+
+	return Marshal(struct {
+		collapsible
+		Type ComponentType `json:"type"`
+	}{
+		collapsible: collapsible(c),
+		Type:        c.Type(),
+	})
+}
+
+type CollapsibleItem struct {
+	Label       string             `json:"label"`
+	Description string             `json:"description,omitempty"`
+	Expanded    bool               `json:"expanded,omitempty"`
+	Components  []MessageComponent `json:"components"`
+}
+
+func (ci *CollapsibleItem) UnmarshalJSON(data []byte) error {
+	type collapsibleItem CollapsibleItem
+
+	var v struct {
+		collapsibleItem
+		RawComponents []unmarshalableMessageComponent `json:"components"`
+	}
+
+	err := json.Unmarshal(data, &v)
+	if err != nil {
+		return err
+	}
+
+	*ci = CollapsibleItem(v.collapsibleItem)
+	ci.Components = make([]MessageComponent, len(v.RawComponents))
+	for i, c := range v.RawComponents {
+		ci.Components[i] = c.MessageComponent
+	}
+
+	return nil
+}
+
+type OverflowMenu struct {
+	ID     int                 `json:"id,omitempty"`
+	Groups []OverflowMenuGroup `json:"groups"`
+}
+
+func (OverflowMenu) Type() ComponentType {
+	return OverflowMenuComponent
+}
+
+func (o OverflowMenu) MarshalJSON() ([]byte, error) {
+	type overflowMenu OverflowMenu
+
+	return Marshal(struct {
+		overflowMenu
+		Type ComponentType `json:"type"`
+	}{
+		overflowMenu: overflowMenu(o),
+		Type:         o.Type(),
+	})
+}
+
+type OverflowMenuGroup struct {
+	Label      string             `json:"label,omitempty"`
+	Components []MessageComponent `json:"components"`
+}
+
+func (g *OverflowMenuGroup) UnmarshalJSON(data []byte) error {
+	type overflowMenuGroup OverflowMenuGroup
+
+	var v struct {
+		overflowMenuGroup
+		RawComponents []unmarshalableMessageComponent `json:"components"`
+	}
+
+	err := json.Unmarshal(data, &v)
+	if err != nil {
+		return err
+	}
+
+	*g = OverflowMenuGroup(v.overflowMenuGroup)
+	g.Components = make([]MessageComponent, len(v.RawComponents))
+	for i, c := range v.RawComponents {
+		g.Components[i] = c.MessageComponent
+	}
+
+	return nil
+}
+
+type MenuActionItemStyle uint
+
+const (
+	DefaultMenuActionItem MenuActionItemStyle = 1
+	DangerMenuActionItem  MenuActionItemStyle = 2
+	LinkMenuActionItem    MenuActionItemStyle = 3
+)
+
+type MenuActionItem struct {
+	ID          int                 `json:"id,omitempty"`
+	CustomID    string              `json:"custom_id,omitempty"`
+	Label       string              `json:"label"`
+	Style       MenuActionItemStyle `json:"style,omitempty"`
+	Description string              `json:"description,omitempty"`
+	URL         string              `json:"url,omitempty"`
+	Emoji       *ComponentEmoji     `json:"emoji,omitempty"`
+	Disabled    bool                `json:"disabled,omitempty"`
+}
+
+func (MenuActionItem) Type() ComponentType {
+	return MenuActionItemComponent
+}
+
+func (m MenuActionItem) MarshalJSON() ([]byte, error) {
+	type menuActionItem MenuActionItem
+
+	if m.Style == 0 {
+		m.Style = DefaultMenuActionItem
+	}
+
+	return Marshal(struct {
+		menuActionItem
+		Type ComponentType `json:"type"`
+	}{
+		menuActionItem: menuActionItem(m),
+		Type:           m.Type(),
 	})
 }
 
