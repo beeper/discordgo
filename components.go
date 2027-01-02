@@ -1,6 +1,7 @@
 package discordgo
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 )
@@ -32,6 +33,11 @@ const (
 	RadioGroupComponent            ComponentType = 21
 	CheckboxGroupComponent         ComponentType = 22
 	CheckboxComponent              ComponentType = 23
+	CollapsibleComponent           ComponentType = 24
+	OverflowMenuComponent          ComponentType = 25
+	MenuActionItemComponent        ComponentType = 26
+	ColorPickerComponent           ComponentType = 28
+	SectionV2Component             ComponentType = 29
 )
 
 // MessageComponent is a base interface for all message components.
@@ -44,8 +50,26 @@ type unmarshalableMessageComponent struct {
 	MessageComponent
 }
 
+func unwrapMessageComponents(raw []unmarshalableMessageComponent) []MessageComponent {
+	if raw == nil {
+		return nil
+	}
+	components := make([]MessageComponent, 0, len(raw))
+	for _, c := range raw {
+		if c.MessageComponent != nil {
+			components = append(components, c.MessageComponent)
+		}
+	}
+	return components
+}
+
 // UnmarshalJSON is a helper function to unmarshal MessageComponent object.
 func (umc *unmarshalableMessageComponent) UnmarshalJSON(src []byte) error {
+	if bytes.Equal(bytes.TrimSpace(src), []byte("null")) {
+		umc.MessageComponent = nil
+		return nil
+	}
+
 	var v struct {
 		Type ComponentType `json:"type"`
 	}
@@ -86,6 +110,14 @@ func (umc *unmarshalableMessageComponent) UnmarshalJSON(src []byte) error {
 		umc.MessageComponent = &FileUpload{}
 	case CheckpointCardComponent:
 		umc.MessageComponent = &CheckpointCard{}
+	case CollapsibleComponent:
+		umc.MessageComponent = &Collapsible{}
+	case OverflowMenuComponent:
+		umc.MessageComponent = &OverflowMenu{}
+	case MenuActionItemComponent:
+		umc.MessageComponent = &MenuActionItem{}
+	case SectionV2Component:
+		umc.MessageComponent = &SectionV2{}
 	default:
 		umc.MessageComponent = &UnknownComponent{}
 	}
@@ -136,11 +168,7 @@ func (r *ActionsRow) UnmarshalJSON(data []byte) error {
 		return err
 	}
 	*r = ActionsRow(v.actionsRow)
-
-	r.Components = make([]MessageComponent, len(v.RawComponents))
-	for i, v := range v.RawComponents {
-		r.Components[i] = v.MessageComponent
-	}
+	r.Components = unwrapMessageComponents(v.RawComponents)
 
 	return err
 }
@@ -375,10 +403,7 @@ func (s *Section) UnmarshalJSON(data []byte) error {
 
 	*s = Section(v.section)
 	s.Accessory = v.RawAccessory.MessageComponent
-	s.Components = make([]MessageComponent, len(v.RawComponents))
-	for i, v := range v.RawComponents {
-		s.Components[i] = v.MessageComponent
-	}
+	s.Components = unwrapMessageComponents(v.RawComponents)
 
 	return nil
 }
@@ -403,6 +428,7 @@ func (s Section) MarshalJSON() ([]byte, error) {
 
 // TextDisplay is a top-level component that allows you to add markdown-formatted text to the message.
 type TextDisplay struct {
+	ID      int    `json:"id,omitempty"`
 	Content string `json:"content"`
 }
 
@@ -424,6 +450,16 @@ func (t TextDisplay) MarshalJSON() ([]byte, error) {
 	})
 }
 
+type ThumbnailSize int
+
+const (
+	ThumbnailSizeLargeResponsive  ThumbnailSize = 0
+	ThumbnailSizeLarge            ThumbnailSize = 1
+	ThumbnailSizeMediumResponsive ThumbnailSize = 2
+	ThumbnailSizeMedium           ThumbnailSize = 3
+	ThumbnailSizeSmall            ThumbnailSize = 4
+)
+
 // Thumbnail component can be used as an accessory for a section component.
 type Thumbnail struct {
 	// Unique identifier for the component; auto populated through increment if not provided.
@@ -431,6 +467,7 @@ type Thumbnail struct {
 	Media       UnfurledMediaItem `json:"media"`
 	Description *string           `json:"description,omitempty"`
 	Spoiler     bool              `json:"spoiler,omitempty"`
+	Size        ThumbnailSize     `json:"size,omitempty"`
 }
 
 // Type is a method to get the type of a component.
@@ -579,10 +616,7 @@ func (c *Container) UnmarshalJSON(data []byte) error {
 	}
 
 	*c = Container(v.container)
-	c.Components = make([]MessageComponent, len(v.RawComponents))
-	for i, v := range v.RawComponents {
-		c.Components[i] = v.MessageComponent
-	}
+	c.Components = unwrapMessageComponents(v.RawComponents)
 
 	return nil
 }
@@ -722,6 +756,192 @@ func (c CheckpointCard) MarshalJSON() ([]byte, error) {
 	})
 }
 
+type Collapsible struct {
+	ID    int               `json:"id,omitempty"`
+	Items []CollapsibleItem `json:"items"`
+}
+
+func (Collapsible) Type() ComponentType {
+	return CollapsibleComponent
+}
+
+func (c Collapsible) MarshalJSON() ([]byte, error) {
+	type collapsible Collapsible
+
+	return Marshal(struct {
+		collapsible
+		Type ComponentType `json:"type"`
+	}{
+		collapsible: collapsible(c),
+		Type:        c.Type(),
+	})
+}
+
+type CollapsibleItem struct {
+	Label       string             `json:"label"`
+	Description string             `json:"description,omitempty"`
+	Expanded    bool               `json:"expanded,omitempty"`
+	Components  []MessageComponent `json:"components"`
+}
+
+func (ci *CollapsibleItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type collapsibleItem CollapsibleItem
+
+	var v struct {
+		collapsibleItem
+		RawComponents []unmarshalableMessageComponent `json:"components"`
+	}
+
+	err := json.Unmarshal(data, &v)
+	if err != nil {
+		return err
+	}
+
+	*ci = CollapsibleItem(v.collapsibleItem)
+	ci.Components = unwrapMessageComponents(v.RawComponents)
+
+	return nil
+}
+
+type OverflowMenu struct {
+	ID     int                 `json:"id,omitempty"`
+	Groups []OverflowMenuGroup `json:"groups"`
+}
+
+func (OverflowMenu) Type() ComponentType {
+	return OverflowMenuComponent
+}
+
+func (o OverflowMenu) MarshalJSON() ([]byte, error) {
+	type overflowMenu OverflowMenu
+
+	return Marshal(struct {
+		overflowMenu
+		Type ComponentType `json:"type"`
+	}{
+		overflowMenu: overflowMenu(o),
+		Type:         o.Type(),
+	})
+}
+
+type OverflowMenuGroup struct {
+	Label      string             `json:"label,omitempty"`
+	Components []MessageComponent `json:"components"`
+}
+
+func (g *OverflowMenuGroup) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type overflowMenuGroup OverflowMenuGroup
+
+	var v struct {
+		overflowMenuGroup
+		RawComponents []unmarshalableMessageComponent `json:"components"`
+	}
+
+	err := json.Unmarshal(data, &v)
+	if err != nil {
+		return err
+	}
+
+	*g = OverflowMenuGroup(v.overflowMenuGroup)
+	g.Components = unwrapMessageComponents(v.RawComponents)
+
+	return nil
+}
+
+type MenuActionItemStyle uint
+
+const (
+	DefaultMenuActionItem MenuActionItemStyle = 1
+	DangerMenuActionItem  MenuActionItemStyle = 2
+	LinkMenuActionItem    MenuActionItemStyle = 3
+)
+
+type MenuActionItem struct {
+	ID          int                 `json:"id,omitempty"`
+	CustomID    string              `json:"custom_id,omitempty"`
+	Label       string              `json:"label"`
+	Style       MenuActionItemStyle `json:"style,omitempty"`
+	Description string              `json:"description,omitempty"`
+	URL         string              `json:"url,omitempty"`
+	Emoji       *ComponentEmoji     `json:"emoji,omitempty"`
+	Disabled    bool                `json:"disabled,omitempty"`
+}
+
+func (MenuActionItem) Type() ComponentType {
+	return MenuActionItemComponent
+}
+
+func (m MenuActionItem) MarshalJSON() ([]byte, error) {
+	type menuActionItem MenuActionItem
+
+	if m.Style == 0 {
+		m.Style = DefaultMenuActionItem
+	}
+
+	return Marshal(struct {
+		menuActionItem
+		Type ComponentType `json:"type"`
+	}{
+		menuActionItem: menuActionItem(m),
+		Type:           m.Type(),
+	})
+}
+
+type SectionV2 struct {
+	ID                int                `json:"id,omitempty"`
+	Components        []MessageComponent `json:"components"`
+	LeadingAccessory  MessageComponent   `json:"leading_accessory,omitempty"`
+	TrailingAccessory MessageComponent   `json:"trailing_accessory,omitempty"`
+}
+
+func (SectionV2) Type() ComponentType {
+	return SectionV2Component
+}
+
+func (s *SectionV2) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type sectionV2 SectionV2
+
+	var v struct {
+		sectionV2
+		RawComponents        []unmarshalableMessageComponent `json:"components"`
+		RawLeadingAccessory  unmarshalableMessageComponent   `json:"leading_accessory"`
+		RawTrailingAccessory unmarshalableMessageComponent   `json:"trailing_accessory"`
+	}
+
+	err := json.Unmarshal(data, &v)
+	if err != nil {
+		return err
+	}
+
+	*s = SectionV2(v.sectionV2)
+	s.LeadingAccessory = v.RawLeadingAccessory.MessageComponent
+	s.TrailingAccessory = v.RawTrailingAccessory.MessageComponent
+	s.Components = unwrapMessageComponents(v.RawComponents)
+
+	return nil
+}
+
+func (s SectionV2) MarshalJSON() ([]byte, error) {
+	type sectionV2 SectionV2
+
+	return Marshal(struct {
+		sectionV2
+		Type ComponentType `json:"type"`
+	}{
+		sectionV2: sectionV2(s),
+		Type:      s.Type(),
+	})
+}
+
 type UnknownComponent struct {
 	ComponentType ComponentType   `json:"-"`
 	Raw           json.RawMessage `json:"-"`
@@ -754,12 +974,17 @@ func (u UnknownComponent) MarshalJSON() ([]byte, error) {
 type UnfurledMediaItem struct {
 	URL string `json:"url"`
 
-	ProxyURL     string                        `json:"proxy_url,omitempty"`
-	Width        int                           `json:"width,omitempty"`
-	Height       int                           `json:"height,omitempty"`
-	ContentType  string                        `json:"content_type,omitempty"`
-	AttachmentID string                        `json:"attachment_id,omitempty"`
-	LoadingState UnfurledMediaItemLoadingState `json:"loading_state,omitempty"`
+	ID                  string                        `json:"id,omitempty"`
+	ProxyURL            string                        `json:"proxy_url,omitempty"`
+	Width               int                           `json:"width,omitempty"`
+	Height              int                           `json:"height,omitempty"`
+	ContentType         string                        `json:"content_type,omitempty"`
+	OriginalContentType string                        `json:"original_content_type,omitempty"`
+	Placeholder         string                        `json:"placeholder,omitempty"`
+	PlaceholderVersion  int                           `json:"placeholder_version,omitempty"`
+	Flags               uint32                        `json:"flags,omitempty"`
+	AttachmentID        string                        `json:"attachment_id,omitempty"`
+	LoadingState        UnfurledMediaItemLoadingState `json:"loading_state,omitempty"`
 }
 
 // UnfurledMediaItemLoadingState is the loading state of the unfurled media item.

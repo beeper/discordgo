@@ -427,10 +427,7 @@ func (d *ModalSubmitInteractionData) UnmarshalJSON(data []byte) error {
 		return err
 	}
 	*d = ModalSubmitInteractionData(v.modalSubmitInteractionData)
-	d.Components = make([]MessageComponent, len(v.RawComponents))
-	for i, v := range v.RawComponents {
-		d.Components[i] = v.MessageComponent
-	}
+	d.Components = unwrapMessageComponents(v.RawComponents)
 	return err
 }
 

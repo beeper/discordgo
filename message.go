@@ -10,6 +10,7 @@
 package discordgo
 
 import (
+	"bytes"
 	"encoding/json"
 	"io"
 	"regexp"
@@ -181,10 +182,7 @@ func (m *Message) UnmarshalJSON(data []byte) error {
 		return err
 	}
 	*m = Message(v.message)
-	m.Components = make([]MessageComponent, len(v.RawComponents))
-	for i, v := range v.RawComponents {
-		m.Components[i] = v.MessageComponent
-	}
+	m.Components = unwrapMessageComponents(v.RawComponents)
 	return err
 }
 
@@ -469,6 +467,15 @@ type MessageEmbedField struct {
 	Inline bool   `json:"inline,omitempty"`
 }
 
+type EmbedFlags uint32
+
+const (
+	EmbedFlagContainsExplicitContent EmbedFlags = 1 << 4
+	EmbedFlagIsContentInventoryEntry EmbedFlags = 1 << 5
+	EmbedFlagContainsGoreContent     EmbedFlags = 1 << 6
+	EmbedFlagContainsSelfHarmContent EmbedFlags = 1 << 7
+)
+
 // An MessageEmbed stores data for message embeds.
 type MessageEmbed struct {
 	URL         string                 `json:"url,omitempty"`
@@ -484,6 +491,28 @@ type MessageEmbed struct {
 	Provider    *MessageEmbedProvider  `json:"provider,omitempty"`
 	Author      *MessageEmbedAuthor    `json:"author,omitempty"`
 	Fields      []*MessageEmbedField   `json:"fields,omitempty"`
+	Components  []MessageComponent     `json:"components,omitempty"`
+	Flags       EmbedFlags             `json:"flags,omitempty"`
+}
+
+func (e *MessageEmbed) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type messageEmbed MessageEmbed
+	var v struct {
+		messageEmbed
+		RawComponents []unmarshalableMessageComponent `json:"components"`
+	}
+	err := json.Unmarshal(data, &v)
+	if err != nil {
+		return err
+	}
+	*e = MessageEmbed(v.messageEmbed)
+	if components := unwrapMessageComponents(v.RawComponents); len(components) > 0 {
+		e.Components = components
+	}
+	return nil
 }
 
 // EmbedType is the type of embed
@@ -492,12 +521,13 @@ type EmbedType string
 
 // Block of valid EmbedTypes
 const (
-	EmbedTypeRich    EmbedType = "rich"
-	EmbedTypeImage   EmbedType = "image"
-	EmbedTypeVideo   EmbedType = "video"
-	EmbedTypeGifv    EmbedType = "gifv"
-	EmbedTypeArticle EmbedType = "article"
-	EmbedTypeLink    EmbedType = "link"
+	EmbedTypeRich       EmbedType = "rich"
+	EmbedTypeImage      EmbedType = "image"
+	EmbedTypeVideo      EmbedType = "video"
+	EmbedTypeGifv       EmbedType = "gifv"
+	EmbedTypeArticle    EmbedType = "article"
+	EmbedTypeLink       EmbedType = "link"
+	EmbedTypeComponents EmbedType = "components"
 )
 
 // MessageReactions holds a reactions object for a message.
