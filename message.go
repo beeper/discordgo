@@ -484,6 +484,27 @@ type MessageEmbed struct {
 	Provider    *MessageEmbedProvider  `json:"provider,omitempty"`
 	Author      *MessageEmbedAuthor    `json:"author,omitempty"`
 	Fields      []*MessageEmbedField   `json:"fields,omitempty"`
+	Components  []MessageComponent     `json:"components,omitempty"`
+}
+
+func (e *MessageEmbed) UnmarshalJSON(data []byte) error {
+	type messageEmbed MessageEmbed
+	var v struct {
+		messageEmbed
+		RawComponents []unmarshalableMessageComponent `json:"components"`
+	}
+	err := json.Unmarshal(data, &v)
+	if err != nil {
+		return err
+	}
+	*e = MessageEmbed(v.messageEmbed)
+	if len(v.RawComponents) > 0 {
+		e.Components = make([]MessageComponent, len(v.RawComponents))
+		for i, raw := range v.RawComponents {
+			e.Components[i] = raw.MessageComponent
+		}
+	}
+	return nil
 }
 
 // EmbedType is the type of embed
@@ -492,12 +513,13 @@ type EmbedType string
 
 // Block of valid EmbedTypes
 const (
-	EmbedTypeRich    EmbedType = "rich"
-	EmbedTypeImage   EmbedType = "image"
-	EmbedTypeVideo   EmbedType = "video"
-	EmbedTypeGifv    EmbedType = "gifv"
-	EmbedTypeArticle EmbedType = "article"
-	EmbedTypeLink    EmbedType = "link"
+	EmbedTypeRich       EmbedType = "rich"
+	EmbedTypeImage      EmbedType = "image"
+	EmbedTypeVideo      EmbedType = "video"
+	EmbedTypeGifv       EmbedType = "gifv"
+	EmbedTypeArticle    EmbedType = "article"
+	EmbedTypeLink       EmbedType = "link"
+	EmbedTypeComponents EmbedType = "components"
 )
 
 // MessageReactions holds a reactions object for a message.
