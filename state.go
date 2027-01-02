@@ -142,6 +142,9 @@ func (s *State) GuildAdd(guild *Guild) error {
 		if guild.VoiceStates == nil {
 			guild.VoiceStates = g.VoiceStates
 		}
+		if guild.OwnerConfiguredContentLevel == nil {
+			guild.OwnerConfiguredContentLevel = g.OwnerConfiguredContentLevel
+		}
 		*g = *guild
 		return nil
 	}
@@ -979,11 +982,12 @@ func (s *State) onReady(se *Session, r *Ready) (err error) {
 	// if state is disabled, store the bare essentials.
 	if !se.StateEnabled {
 		ready := Ready{
-			Version:     r.Version,
-			SessionID:   r.SessionID,
-			User:        r.User,
-			Shard:       r.Shard,
-			Application: r.Application,
+			Version:               r.Version,
+			SessionID:             r.SessionID,
+			User:                  r.User,
+			Shard:                 r.Shard,
+			Application:           r.Application,
+			RegionalFeatureConfig: r.RegionalFeatureConfig,
 		}
 
 		s.unlockedClearMaps()
