@@ -968,7 +968,8 @@ type Guild struct {
 	ExplicitContentFilter ExplicitContentFilterLevel `json:"explicit_content_filter"`
 
 	// The NSFW Level of the guild
-	NSFWLevel GuildNSFWLevel `json:"nsfw_level"`
+	NSFWLevel                   GuildNSFWLevel  `json:"nsfw_level"`
+	OwnerConfiguredContentLevel *GuildNSFWLevel `json:"owner_configured_content_level"`
 
 	// The list of enabled guild features
 	Features []GuildFeature `json:"features"`
@@ -3271,6 +3272,7 @@ const (
 	ErrCodeThisServerNeedsMonetizationEnabledInOrderToPerformThisAction = 50097
 	ErrCodeThisServerNeedsMoreBoostsToPerformThisAction                 = 50101
 	ErrCodeTheRequestBodyContainsInvalidJSON                            = 50109
+	ErrCodeMissingAgeGatedAccess                                        = 50269
 
 	ErrCodeNoUsersWithDiscordTagExist = 80004
 

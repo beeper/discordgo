@@ -262,6 +262,7 @@ func copyGuildProperties(g *Guild) {
 	g.Name = g.Properties.Name
 	//g.NSFW = g.Properties.NSFW
 	g.NSFWLevel = g.Properties.NSFWLevel
+	g.OwnerConfiguredContentLevel = g.Properties.OwnerConfiguredContentLevel
 	g.OwnerID = g.Properties.OwnerID
 	g.PreferredLocale = g.Properties.PreferredLocale
 	//g.PremiumProgressBarEnabled = g.Properties.PremiumProgressBarEnabled

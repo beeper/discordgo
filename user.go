@@ -100,6 +100,20 @@ type UserPrimaryGuild struct {
 	Badge string `json:"badge"`
 }
 
+type AgeVerificationStatus int
+
+const (
+	AgeVerificationStatusUnverified    AgeVerificationStatus = 1
+	AgeVerificationStatusVerifiedTeen  AgeVerificationStatus = 2
+	AgeVerificationStatusVerifiedAdult AgeVerificationStatus = 3
+	AgeVerificationStatusInferredAdult AgeVerificationStatus = 4
+	AgeVerificationStatusInferredTeen  AgeVerificationStatus = 5
+)
+
+func (s AgeVerificationStatus) IsAdult() bool {
+	return s == AgeVerificationStatusVerifiedAdult || s == AgeVerificationStatusInferredAdult
+}
+
 // A User stores all data for an individual Discord user.
 type User struct {
 	// The ID of the user.
@@ -165,6 +179,9 @@ type User struct {
 
 	// The user's primary guild.
 	PrimaryGuild UserPrimaryGuild `json:"primary_guild"`
+
+	NSFWAllowed           *bool                 `json:"nsfw_allowed"`
+	AgeVerificationStatus AgeVerificationStatus `json:"age_verification_status"`
 }
 
 // String returns a unique identifier of the form username#discriminator

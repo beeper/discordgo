@@ -38,6 +38,26 @@ type Event struct {
 	Struct interface{} `json:"-"`
 }
 
+type AgeGatedFeature uint64
+
+const (
+	AgeGatedFeatureSpaces AgeGatedFeature = 1 << iota
+	AgeGatedFeatureSensitiveContentShowSetting
+	AgeGatedFeatureDMPrivacySettings
+	AgeGatedFeatureMessageRequestRestrictionsToggle
+	AgeGatedFeatureLargeServerAccess
+	AgeGatedFeatureCommandsToggle
+	AgeGatedFeatureReactiveCheck
+	AgeGatedFeatureStageSpeaking
+	AgeGatedFeatureJoinDiscoverableServer
+	AgeGatedFeatureNotice
+)
+
+type RegionalFeatureConfig struct {
+	AgeGatedFeatures      AgeGatedFeature `json:"age_gated_features"`
+	TeenByDefaultSettings uint64          `json:"teen_by_default_settings"`
+}
+
 // A Ready stores all data for the websocket READY event.
 type Ready struct {
 	Version          int          `json:"v"`
@@ -51,14 +71,15 @@ type Ready struct {
 	AuthToken        string       `json:"auth_token,omitempty"`
 
 	// Undocumented fields
-	ReadState         *ReadStateList         `json:"read_state"`
-	Settings          *Settings              `json:"user_settings"`
-	UserGuildSettings *UserGuildSettingsList `json:"user_guild_settings"`
-	Relationships     []*Relationship        `json:"relationships"`
-	Presences         []*Presence            `json:"presences"`
-	Notes             map[string]string      `json:"notes"`
-	MergedMembers     [][]*Member            `json:"merged_members"`
-	RequiredAction    RequiredAction         `json:"required_action"`
+	ReadState             *ReadStateList         `json:"read_state"`
+	Settings              *Settings              `json:"user_settings"`
+	UserGuildSettings     *UserGuildSettingsList `json:"user_guild_settings"`
+	Relationships         []*Relationship        `json:"relationships"`
+	Presences             []*Presence            `json:"presences"`
+	Notes                 map[string]string      `json:"notes"`
+	MergedMembers         [][]*Member            `json:"merged_members"`
+	RequiredAction        RequiredAction         `json:"required_action"`
+	RegionalFeatureConfig *RegionalFeatureConfig `json:"regional_feature_config"`
 
 	Users []*User `json:"users"`
 }
